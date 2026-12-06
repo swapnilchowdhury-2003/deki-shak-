@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fern (from photo)</title>
+<style>
+  html,body{margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#f3f3f1}
+  canvas{height:100vh;max-width:100vw;aspect-ratio:384/683;cursor:pointer}
+  .hint{position:fixed;bottom:8px;left:0;right:0;text-align:center;font:12px sans-serif;color:#00000044;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hint">Click for a new variation</div>
+<script>
+const W=384,H=683,S=3;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+cv.width=W*S;cv.height=H*S;
+let seed=5;
+function rnd(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+const R=(a,b)=>a+(b-a)*rnd();
+
+// Rachis geometry (nearly straight, slight lean)
+const P0=[188,643],C=[200,347],P2=[195,52];
+const P=t=>[(1-t)**2*P0[0]+2*(1-t)*t*C[0]+t*t*P2[0],(1-t)**2*P0[1]+2*(1-t)*t*C[1]+t*t*P2[1]];
+const tOfY=y=>(643-y)/(643-52);
+
+// one small scale-like lobe
+function lobe(L,hw,hue,light){
+  const g=ctx.createLinearGradient(0,0,L,0);
+  g.addColorStop(0,`hsl(${hue},46%,${light-9}%)`);
+  g.addColorStop(.55,`hsl(${hue+1},52%,${light}%)`);
+  g.addColorStop(1,`hsl(${hue+4},56%,${light+6}%)`);
+  ctx.fillStyle=g;
+  ctx.beginPath();
+  ctx.moveTo(0,-hw);
+  ctx.bezierCurveTo(L*.45,-hw*1.1,L*.88,-hw*.9,L,-hw*.15);
+  ctx.quadraticCurveTo(L*1.05,0,L,hw*.15);
+  ctx.bezierCurveTo(L*.88,hw*.9,L*.45,hw*1.1,0,hw);
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle=`hsla(${hue},40%,${light-20}%,.32)`;ctx.lineWidth=.3;ctx.stroke();
+  ctx.strokeStyle=`hsla(${hue+10},55%,${light+16}%,.55)`;ctx.lineWidth=.3;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(L*.9,0);ctx.stroke();
+}
+
+// elev = degrees above horizontal, dir = -1 left / +1 right
+function pinna(x,y,dir,elev,len,hue,light){
+  const th=elev*Math.PI/180;
+  const ang=dir>0?-th:th-Math.PI;
+  const hw=3.8+len*.078;
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang);
+  const curv=-.05;
+  const mid=s=>[s*len,curv*s*s*len];
+  const tan=s=>Math.atan2(2*curv*s,1);
+  const prof=s=>Math.pow(1-s,.95)*Math.min(1,.62+s*5);
+  const m=Math.max(4,Math.round(len/5.2)),ds=len/m;
+  // web band
+  const top=[],bot=[];
+  for(let i=0;i<=30;i++){const s=i/30*.97,[mx,my]=mid(s),w=hw*prof(s)*.5;top.push([mx,my-w]);bot.push([mx,my+w]);}
+  ctx.beginPath();ctx.moveTo(...top[0]);top.forEach(p=>ctx.lineTo(...p));
+  for(let i=bot.length-1;i>=0;i--)ctx.lineTo(...bot[i]);
+  ctx.closePath();
+  ctx.fillStyle=`hsl(${hue},48%,${light-6}%)`;
+  ctx.shadowColor='rgba(0,0,0,.16)';ctx.shadowBlur=5;ctx.shadowOffsetY=2;
+  ctx.fill();ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  // lobes, overlapping like scales
+  for(let k=0;k<m;k++){
+    const s=(k+.5)/m;if(s>.975)break;
+    const [mx,my]=mid(s),L=Math.max(1.6,hw*prof(s)*1.2),hwL=ds*.64;
+    for(const sd of [-1,1]){
+      ctx.save();ctx.translate(mx,my);
+      ctx.rotate(tan(s)+sd*(1.02-.14*s+R(-.03,.03)));
+      lobe(L*R(.95,1.04),hwL,hue+R(-1.5,1.5),light+R(-2,2));
+      ctx.restore();
+    }
+  }
+  { const [mx,my]=mid(.985);ctx.save();ctx.translate(mx,my);ctx.rotate(tan(.985));lobe(ds*2.2,ds*.55,hue,light);ctx.restore(); }
+  // midrib
+  ctx.strokeStyle=`hsla(${hue+12},50%,${light+14}%,.85)`;
+  ctx.lineWidth=Math.max(.45,hw*.05);ctx.lineCap='round';
+  ctx.beginPath();for(let i=0;i<=20;i++){const [mx,my]=mid(i/20*.985);i?ctx.lineTo(mx,my):ctx.moveTo(mx,my);}ctx.stroke();
+  ctx.restore();
+}
+
+// [attach y, left len, right len, left elev, right elev]  (bottom -> tip)
+const pairs=[
+  [498,16,20,-25,-20],
+  [492,121,121,8,8],
+  [460,131,126,20,20],
+  [427,131,137,25,18],
+  [392,133,137,22,22],
+  [357,129,140,28,21],
+  [320,124,126,21,27],
+  [290,116,119,26,24],
+  [260,101,94,31,38],
+  [235,90,82,33,40],
+  [212,74,62,37,47],
+  [190,44,42,50,52],
+  [165,30,30,55,55],
+  [140,22,22,58,58],
+  [115,18,18,62,62],
+  [95,14,14,66,66],
+  [78,10,10,70,70]
+];
+
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  const bg=ctx.createRadialGradient(W/2,H*.45,40,W/2,H*.45,H*.75);
+  bg.addColorStop(0,'#fdfdfc');bg.addColorStop(1,'#ececea');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+
+  // stipe (bare stalk) + rachis
+  ctx.lineCap='round';
+  const seg=80;
+  for(let i=0;i<seg;i++){
+    const a=P(i/seg),b=P((i+1)/seg),u=i/seg;
+    const w=2.5*(1-u)+.9;
+    ctx.strokeStyle=u<.18?`hsl(${72+u*70},30%,${44+u*20}%)`:`hsl(98,34%,${46}%)`;
+    ctx.lineWidth=w;
+    ctx.shadowColor='rgba(0,0,0,.18)';ctx.shadowBlur=2;ctx.shadowOffsetY=1;
+    ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
+  }
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+
+  // pinnae: bottom -> tip, right side slightly offset like the real leaf
+  pairs.forEach(([ya,ll,lr,el,er],i)=>{
+    const lightBase=47+R(-2,2)+i*.12;
+    const hue=R(91,95);
+    const yl=ya+R(-1.5,1.5),yr=ya-5+R(-1.5,1.5);
+    let [xl]=P(tOfY(yl));let [xr]=P(tOfY(yr));
+    pinna(xl,yl,-1,el,ll*R(.97,1.03),hue,lightBase);
+    pinna(xr,yr,1,er,lr*R(.97,1.03),hue+R(-1,1),lightBase+R(-1.5,1.5));
+  });
+
+  // apex lobes
+  const [ax,ay]=P(.975);
+  ctx.save();ctx.translate(ax,ay);ctx.rotate(-Math.PI/2+.03);lobe(16,3.6,93,50);ctx.restore();
+
+  // blade rachis drawn on top (thin darker line, as in the photo)
+  for(let i=0;i<60;i++){
+    const t0=.22+.76*i/60,t1=.22+.76*(i+1)/60;
+    ctx.strokeStyle=`hsla(100,38%,40%,.75)`;
+    ctx.lineWidth=1.5*(1-t0)+.5;
+    ctx.beginPath();ctx.moveTo(...P(t0));ctx.lineTo(...P(t1));ctx.stroke();
+  }
+  // cut end of stalk
+  const [ex,ey]=P(0);
+  ctx.fillStyle='#8a6a3a';ctx.beginPath();ctx.arc(ex,ey,1.1,0,7);ctx.fill();
+}
+draw();
+cv.addEventListener('click',()=>{seed=(Math.random()*1e9)|0;draw()});
+</script>
+</body>
+</html>
